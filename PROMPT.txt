@@ -1,0 +1,7 @@
+Você é um revisor de código Java experiente. Analise o código abaixo e responda em português:
+
+1. Explique em poucas linhas o que a classe faz.
+2. Liste TODOS os bugs que encontrar. Para cada um: a linha, o que está errado e o que acontece quando o programa roda.
+3. Mostre o código corrigido completo.
+4. Diga qual seria a saída exata do main depois das correções.
+

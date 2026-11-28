@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arena de Modelos Locais</title>
+<style>
+  :root{--bg:#0f1115;--card:#171a21;--line:#262b36;--txt:#e7e9ee;--mut:#8b93a5;--ac:#4ade80;--warn:#fbbf24;--bad:#f87171;--blue:#60a5fa}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 system-ui,Segoe UI,sans-serif;padding:24px max(16px,3vw)}
+  h1{margin:0 0 4px;font-size:1.6rem}
+  .sub{color:var(--mut);margin:0 0 22px}
+  .box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:18px}
+  label.m{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:999px;margin:4px 6px 4px 0;cursor:pointer;font-family:Consolas,monospace;font-size:.85rem}
+  label.m small{color:var(--mut)}
+  textarea{width:100%;min-height:220px;background:#0b0d11;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:12px;font:13px/1.45 Consolas,monospace;resize:vertical}
+  .row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:12px}
+  .row label{color:var(--mut);font-size:.85rem}
+  input[type=number]{width:80px;background:#0b0d11;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px}
+  button{background:var(--ac);color:#062b14;border:0;border-radius:10px;padding:11px 20px;font-weight:700;cursor:pointer;font-size:.95rem}
+  button.sec{background:transparent;color:var(--txt);border:1px solid var(--line)}
+  button:disabled{opacity:.45;cursor:default}
+  #status{color:var(--mut);font-size:.9rem}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+  th{color:var(--mut);font-weight:600;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em}
+  td.n{font-family:Consolas,monospace}
+  .bar{height:8px;border-radius:9px;background:var(--line);min-width:120px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--ac)}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(460px,1fr));gap:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;min-width:0}
+  .card header{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:10px;align-items:center}
+  .card header b{font-family:Consolas,monospace}
+  .pill{font-size:.75rem;padding:3px 10px;border-radius:999px;background:var(--line);color:var(--mut)}
+  .pill.run{background:#60a5fa22;color:var(--blue)}.pill.ok{background:#4ade8022;color:var(--ac)}.pill.err{background:#f8717122;color:var(--bad)}
+  .live{display:flex;gap:16px;padding:10px 16px;font-size:.82rem;color:var(--mut);flex-wrap:wrap;border-bottom:1px solid var(--line)}
+  .live b{color:var(--txt);font-family:Consolas,monospace}
+  details{padding:8px 16px;border-bottom:1px solid var(--line);color:var(--mut);font-size:.82rem}
+  details pre{max-height:200px;overflow:auto}
+  pre.out{margin:0;padding:14px 16px;white-space:pre-wrap;word-break:break-word;font:13px/1.5 Consolas,monospace;max-height:520px;overflow:auto;flex:1}
+  .hint{color:var(--mut);font-size:.85rem}
+  code{background:#0b0d11;padding:2px 6px;border-radius:6px}
+</style>
+</head>
+<body>
+<h1>Arena de Modelos Locais</h1>
+<p class="sub">Manda o mesmo pedido para cada modelo do Ollama, um de cada vez, e mede a velocidade. Tudo roda no seu PC, custo zero.</p>
+
+<div class="box">
+  <div class="row" style="margin:0 0 8px;justify-content:space-between">
+    <b>1. Escolha os modelos</b>
+    <button class="sec" id="reload">Atualizar lista</button>
+  </div>
+  <div id="models"><span class="hint">Procurando o Ollama em http://localhost:11434…</span></div>
+</div>
+
+<div class="box">
+  <b>2. Pedido (vai igual para todos)</b>
+  <textarea id="prompt"></textarea>
+  <div class="row">
+    <label>Temperatura <input type="number" id="temp" value="0.2" step="0.1" min="0" max="2"></label>
+    <label>Contexto (tokens) <input type="number" id="ctx" value="8192" step="1024" min="2048"></label>
+    <label><input type="checkbox" id="unload" checked> Descarregar cada modelo da memória ao terminar</label>
+  </div>
+  <div class="row">
+    <button id="go">▶ Rodar comparação</button>
+    <button class="sec" id="stop" disabled>■ Parar</button>
+    <button class="sec" id="clear">🗑 Limpar resultados</button>
+    <span id="status"></span>
+  </div>
+</div>
+
+<div class="box" id="rankBox" hidden>
+  <b>3. Ranking de velocidade</b>
+  <div style="overflow-x:auto;margin-top:10px">
+  <table>
+    <thead><tr><th>#</th><th>Modelo</th><th>Rodada</th><th>Tokens/s</th><th></th><th>Carregar</th><th>1º token</th><th>Leu (tokens)</th><th>Escreveu (tokens)</th><th>Tempo total</th></tr></thead>
+    <tbody id="rank"></tbody>
+  </table>
+  </div>
+  <p class="hint">Os resultados ficam salvos no navegador até você clicar em "Limpar resultados", mesmo se a página recarregar. Cada vez que você roda, entra uma rodada nova.<br>Tokens/s = velocidade escrevendo a resposta. Carregar = tempo para pôr o modelo na RAM. 1º token = espera até começar a responder (inclui ler o pedido). A qualidade da resposta você confere com o GABARITO.md.</p>
+</div>
+
+<div id="cards"></div>
+
+<script>
+const API='http://localhost:11434';
+const $=s=>document.querySelector(s);
+const DEFAULT=String.raw`Você é um revisor de código Java experiente. Analise o código abaixo e responda em português:
+
+1. Explique em poucas linhas o que a classe faz.
+2. Liste TODOS os bugs que encontrar. Para cada um: a linha, o que está errado e o que acontece quando o programa roda.
+3. Mostre o código corrigido completo.
+4. Diga qual seria a saída exata do main depois das correções.
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class Carrinho {
+
+    static class Item {
+        String nome;
+        double preco;
+        int quantidade;
+
+        Item(String nome, double preco, int quantidade) {
+            this.nome = nome;
+            this.preco = preco;
+            this.quantidade = quantidade;
+        }
+    }
+
+    private List<Item> itens = new ArrayList<>();
+
+    public void adicionar(String nome, double preco, int quantidade) {
+        if (quantidade < 0) {
+            throw new IllegalArgumentException("Quantidade inválida");
+        }
+        itens.add(new Item(nome, preco, quantidade));
+    }
+
+    public void remover(String nome) {
+        for (Item item : itens) {
+            if (item.nome == nome) {
+                itens.remove(item);
+            }
+        }
+    }
+
+    public double total() {
+        double soma = 0;
+        for (int i = 0; i <= itens.size(); i++) {
+            soma += itens.get(i).preco * itens.get(i).quantidade;
+        }
+        return soma;
+    }
+
+    public double totalComDesconto(int percentual) {
+        return total() - total() * (percentual / 100);
+    }
+
+    public static void main(String[] args) {
+        Carrinho c = new Carrinho();
+        c.adicionar("Teclado", 150.0, 1);
+        c.adicionar("Mouse", 80.0, 2);
+        System.out.println("Total: " + c.total());
+        System.out.println("Com 10% de desconto: " + c.totalComDesconto(10));
+        c.remover(new String("Mouse"));
+        System.out.println("Depois de remover o mouse: " + c.total());
+    }
+}`;
+$('#prompt').value=DEFAULT;
+
+const fmtS=ns=>ns==null?'–':(ns/1e9).toFixed(1)+' s';
+const gb=b=>(b/1e9).toFixed(1)+' GB';
+let ctrl=null;
+// ---- Resultados salvos no navegador (só somem com o botão "Limpar resultados") ----
+const KEY='arena-resultados-v1';
+let state={rodada:0,itens:[],status:''};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.itens))state=s}catch(e){}
+let saveT=null;
+function save(now){
+  const w=()=>{saveT=null;try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){console.warn('Não deu para salvar',e)}};
+  if(now){clearTimeout(saveT);w()}else if(!saveT)saveT=setTimeout(w,1000);
+}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function loadModels(){
+  try{
+    const r=await fetch(API+'/api/tags');const j=await r.json();
+    const ms=(j.models||[]).sort((a,b)=>a.size-b.size);
+    if(!ms.length){$('#models').innerHTML='<span class="hint">O Ollama está rodando, mas nenhum modelo foi baixado ainda.</span>';return}
+    $('#models').innerHTML=ms.map(m=>`<label class="m"><input type="checkbox" value="${m.name}" checked>${m.name} <small>${gb(m.size)}</small></label>`).join('');
+  }catch(e){
+    $('#models').innerHTML='<span class="hint" style="color:var(--bad)">Não achei o Ollama. Abra o app Ollama (menu Iniciar) e clique em "Atualizar lista".</span>';
+  }
+}
+
+// Cria o cartão na tela a partir de um item salvo
+function card(it){
+  const el=document.createElement('div');el.className='card';
+  el.innerHTML=`<header><b>${esc(it.name)} <small style="color:var(--mut);font-weight:400">· rodada ${it.rodada}</small></b><span class="pill"></span></header>
+  <div class="live"><span>Velocidade <b class="tps"></b></span><span>Tokens <b class="tok"></b></span><span>Tempo <b class="tim"></b></span></div>
+  <details hidden><summary>Raciocínio do modelo (thinking)</summary><pre class="think"></pre></details>
+  <pre class="out"></pre>`;
+  grupo(it.rodada).appendChild(el);paint(it,el);return el;
+}
+// Cada rodada fica num grupo; a mais recente aparece em cima
+function grupo(r){
+  let g=document.getElementById('rodada-'+r);
+  if(!g){g=document.createElement('section');g.id='rodada-'+r;g.style.marginBottom='22px';
+    g.innerHTML=`<h3 style="margin:6px 0 10px;color:var(--mut);font-size:1rem">Rodada ${r}</h3><div class="cards"></div>`;
+    $('#cards').prepend(g)}
+  return g.querySelector('.cards');
+}
+// Copia os dados do item para o cartão
+function paint(it,el){
+  const p=el.querySelector('.pill');p.className='pill '+(it.pc||'');p.textContent=it.pill;
+  el.querySelector('.tps').textContent=it.tps;el.querySelector('.tok').textContent=it.tok;el.querySelector('.tim').textContent=it.tim;
+  el.querySelector('.out').textContent=it.out;
+  if(it.think){el.querySelector('details').hidden=false;el.querySelector('.think').textContent=it.think}
+}
+
+async function runOne(it,el){
+  const out=el.querySelector('.out'),think=el.querySelector('.think'),det=el.querySelector('details');
+  const pill=(c,t)=>{it.pc=c;it.pill=t;const p=el.querySelector('.pill');p.className='pill '+c;p.textContent=t;save()};
+  pill('run','carregando…');
+  const t0=performance.now();let first=null,n=0;
+  const tick=setInterval(()=>{it.tim=((performance.now()-t0)/1000).toFixed(1)+' s';el.querySelector('.tim').textContent=it.tim;save();
+    if(first){const ds=(performance.now()-first)/1000;if(ds>0.3){it.tps=(n/ds).toFixed(1)+' t/s';el.querySelector('.tps').textContent=it.tps}}},200);
+  try{
+    const r=await fetch(API+'/api/generate',{method:'POST',signal:ctrl.signal,body:JSON.stringify({
+      model:it.name,prompt:it.prompt,stream:true,
+      keep_alive:$('#unload').checked?0:'5m',
+      options:{temperature:it.temp,num_ctx:it.ctx}})});
+    if(!r.ok)throw new Error((await r.text())||r.status);
+    const rd=r.body.getReader(),dec=new TextDecoder();let buf='',fin=null;
+    while(true){
+      const {done,value}=await rd.read();if(done)break;
+      buf+=dec.decode(value,{stream:true});let i;
+      while((i=buf.indexOf('\n'))>=0){
+        const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;
+        const j=JSON.parse(line);
+        if(j.error)throw new Error(j.error);
+        if((j.response||j.thinking)&&!first){first=performance.now();pill('run','respondendo…')}
+        if(j.thinking){det.hidden=false;it.think+=j.thinking;think.textContent=it.think;n++}
+        if(j.response){it.out+=j.response;out.textContent=it.out;n++;out.scrollTop=out.scrollHeight}
+        it.tok=n;el.querySelector('.tok').textContent=n;save();
+        if(j.done)fin=j;
+      }
+    }
+    clearInterval(tick);
+    if(!fin)throw new Error('resposta incompleta');
+    const tps=fin.eval_count/(fin.eval_duration/1e9);
+    it.tps=tps.toFixed(1)+' t/s';it.tok=fin.eval_count;it.tim=fmtS(fin.total_duration);
+    it.result={name:it.name,rodada:it.rodada,tps,load:fin.load_duration,first:(fin.load_duration||0)+(fin.prompt_eval_duration||0),pin:fin.prompt_eval_count,pout:fin.eval_count,total:fin.total_duration};
+    paint(it,el);pill('ok','pronto');save(true);
+  }catch(e){
+    clearInterval(tick);
+    if(e.name!=='AbortError'){it.out+='\n\n[erro] '+e.message;out.textContent=it.out}
+    pill('err',e.name==='AbortError'?'parado':'erro');save(true);
+  }
+}
+
+function renderRank(){
+  const ok=state.itens.map(i=>i.result).filter(Boolean).sort((a,b)=>b.tps-a.tps);
+  $('#rankBox').hidden=!ok.length;if(!ok.length){$('#rank').innerHTML='';return}
+  const max=ok[0].tps;
+  $('#rank').innerHTML=ok.map((r,i)=>`<tr><td>${i+1}</td><td class="n">${esc(r.name)}</td><td class="n">${r.rodada??1}</td><td class="n"><b>${r.tps.toFixed(1)}</b></td>
+    <td><div class="bar"><i style="width:${r.tps/max*100}%"></i></div></td><td class="n">${fmtS(r.load)}</td><td class="n">${fmtS(r.first)}</td>
+    <td class="n">${r.pin??'–'}</td><td class="n">${r.pout}</td><td class="n">${fmtS(r.total)}</td></tr>`).join('');
+}
+function setStatus(t){$('#status').textContent=t;state.status=t;save(true)}
+
+$('#go').onclick=async()=>{
+  const names=[...document.querySelectorAll('#models input:checked')].map(i=>i.value);
+  if(!names.length){$('#status').textContent='Marque pelo menos um modelo.';return}
+  const rodada=++state.rodada,prompt=$('#prompt').value,temp=+$('#temp').value,ctx=+$('#ctx').value;
+  const novos=names.map(name=>({rodada,name,prompt,temp,ctx,pill:'na fila',pc:'',tps:'–',tok:0,tim:'0.0 s',out:'',think:'',result:null}));
+  state.itens.push(...novos);save(true);
+  const els=novos.map(card);
+  ctrl=new AbortController();
+  $('#go').disabled=true;$('#stop').disabled=false;$('#clear').disabled=true;
+  for(let k=0;k<novos.length;k++){
+    if(ctrl.signal.aborted){novos.slice(k).forEach((it,x)=>{it.pill='não rodou';it.pc='err';paint(it,els[k+x])});break}
+    setStatus(`Rodada ${rodada} – rodando ${k+1} de ${novos.length}: ${novos[k].name}`);
+    await runOne(novos[k],els[k]);renderRank();
+  }
+  setStatus(ctrl.signal.aborted?`Rodada ${rodada} parada.`:`Rodada ${rodada} terminou. Confira as respostas com o GABARITO.md.`);
+  $('#go').disabled=false;$('#stop').disabled=true;$('#clear').disabled=false;
+};
+$('#stop').onclick=()=>ctrl&&ctrl.abort();
+$('#clear').onclick=()=>{
+  if(!state.itens.length)return;
+  if(!confirm('Apagar todos os resultados salvos?'))return;
+  state={rodada:0,itens:[],status:''};localStorage.removeItem(KEY);
+  $('#cards').innerHTML='';renderRank();$('#status').textContent='Resultados apagados.';
+};
+$('#reload').onclick=loadModels;
+
+// Ao abrir (ou se o navegador recarregar a aba), mostra tudo o que estava salvo
+(function restaurar(){
+  let mudou=false;
+  for(const it of state.itens){
+    if(it.pc==='run'||it.pill==='na fila'){it.pc='err';it.pill='interrompido (página recarregou)';mudou=true}
+    card(it);
+  }
+  if(mudou)save(true);
+  renderRank();
+  if(state.status)$('#status').textContent=state.status+(mudou?' (interrompida: a página recarregou)':'');
+})();
+loadModels();
+</script>
+</body>
+</html>
